@@ -1,0 +1,15 @@
+pymupdf4llm
+pypdf
+ollama
+langchain-ollama
+langchain-groq
+groq
+langchain-core
+langchain
+langchain-community
+langchain-text-splitters
+python-dotenv
+langgraph
+langgraph-checkpoint-postgres
+redis
+uvicorn
