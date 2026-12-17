@@ -13,3 +13,5 @@ langgraph
 langgraph-checkpoint-postgres
 redis
 uvicorn
+beanie
+pymongo
