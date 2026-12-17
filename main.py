@@ -3,8 +3,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from contextlib import asynccontextmanager
 from datetime import datetime
-from ingestion import ingest_docs, ingest_pdf
+from ingestion.ingestion import ingest_docs, ingest_pdf, vector_store
+from pinecone import ServerlessSpec
+from ingestion.helper import embedding_model
 from database.connection import connect_db, close_db
+from database.mongoDB import DocumentMetaData
 import os 
 import shutil
 
@@ -13,6 +16,18 @@ load_dotenv()
 @asynccontextmanager
 async def lifespan(app : FastAPI):
     await connect_db()
+
+    if not vector_store.has_index(os.getenv("pinecone_index")):
+        vector_store.create_index(
+            name=os.getenv("pinecone_index"),
+            dimension = 3072,
+            metric= "cosine",
+            spec=ServerlessSpec(
+            cloud="aws",
+            region="us-east-1"
+            )
+        )
+        print("index created")
 
     yield
 
@@ -45,10 +60,10 @@ async def ingest_document(file : UploadFile = File(...)):
 
     # if the file is a pdf file then:
     if file.content_type == "application/pdf":
-        ingest_pdf(file_path)
+        await ingest_pdf(file_path)
     # if the file is a docs then:
     else:
-        ingest_docs(file_path)
+        await ingest_docs(file_path)
 
     # remove the file after making the chunks and saving them
     if os.path.exists(file_path):
@@ -57,4 +72,24 @@ async def ingest_document(file : UploadFile = File(...)):
     return {
         "file" : f"{file.filename} is stored as the {exten}",
         "status" : "file is saved"
+    }
+
+
+@app.get("/delete_all")
+async def delete_all():
+    # delete everything from the mongodb collection
+    await DocumentMetaData.delete_all()
+    if vector_store.has_index("rag-index"):
+        vector_store.delete_index("rag-index")
+        vector_store.create_index(
+            name=os.getenv("pinecone_index"),
+            dimension = 3072,
+            metric= "cosine",
+            spec=ServerlessSpec(
+            cloud="aws",
+            region="us-east-1"
+            )
+        )
+    return {
+        'message' : "deleted the data"
     }
