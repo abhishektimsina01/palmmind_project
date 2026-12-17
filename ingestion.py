@@ -5,13 +5,21 @@ from helper import additional_recursive_chunker, vector_store, embedding_model
 from langchain_text_splitters import MarkdownHeaderTextSplitter
 import pymupdf4llm 
 from dotenv import load_dotenv
+from pydantic import BaseModel
+from typing import Any
+from database.mongoDB import DocumentMetaData
 import os
 import uuid
 
 load_dotenv()
 
+class MetaData(BaseModel):
+    user_id : str
+    chunk_id : str
+    meta_data : dict[str, Any]
+
 # common ingestion
-def ingestion(chunks : list[Document]):
+async def ingestion(chunks : list[Document]):
 
     index_name = os.getenv("pinecone_index")
     # check for the index, if not present then create one
@@ -25,30 +33,41 @@ def ingestion(chunks : list[Document]):
             region="us-east-1"
             )
         )
-    else:
-        print("yes")
     index = vector_store.Index(name = index_name)
 
     vectors = []
+    documents = []
     for chunk in chunks:
         content = chunk.page_content
         embedding = embedding_model.embed_query(content)
         chunk_id = str(uuid.uuid4())
+        # embedding
         vectors.append({
             'id' : chunk_id,
             'values' : embedding,
             'metadata' : {
                 'content' : content,
-                'user_id' : "user_1"
             }
         })
+        # metadata
+        documents.append(DocumentMetaData(
+            user_id="user_1",
+            chunk_id = chunk_id,
+            meta_data = {
+                **chunk.metadata
+            }
+        ))
+    # embedding and content stored in vector store
     index.upsert(
         vectors = vectors,
         namespace = "user_1"
     )
+    # meta_data of the document stored in mongoDb
+    await DocumentMetaData.insert_many(documents)
+    print("ingestion finished")
 
 # vector ingestion in vector store
-def ingest_pdf(file_path : str):
+async def ingest_pdf(file_path : str):
     markdown = pymupdf4llm.to_markdown(file_path)
     headers_to_split_on = [
         ('#', "heading 1"),
@@ -58,12 +77,9 @@ def ingest_pdf(file_path : str):
     ]
     markdown_chunks = MarkdownHeaderTextSplitter(headers_to_split_on= headers_to_split_on)
     good_chunks = additional_recursive_chunker(markdown_chunks)
-    ingestion(good_chunks)
+    await ingestion(good_chunks)
 
 
-def ingest_docs(file_path : str):
+async def ingest_docs(file_path : str):
     # ingest the document type here
     pass
-
-
-print(ingestion([]))
