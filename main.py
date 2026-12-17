@@ -1,14 +1,24 @@
 from langchain_ollama import OllamaEmbeddings
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile, File
+from contextlib import asynccontextmanager
 from datetime import datetime
 from ingestion import ingest_docs, ingest_pdf
-import os   
+from database.connection import connect_db, close_db
+import os 
 import shutil
 
 load_dotenv()
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app : FastAPI):
+    await connect_db()
+
+    yield
+
+    await close_db()
+
+app = FastAPI(lifespan=lifespan)
 
 @app.post("/ingest_document")
 async def ingest_document(file : UploadFile = File(...)):
