@@ -8,7 +8,6 @@ class DocumentMetaData(Document):
     # this contains the strcutre of the data to be stored
     user_id : str
     chunk_id : str
-    file_name : str
     meta_data : dict[str, Any] = Field(default_factory= dict)
 
     created_at : datetime = Field(
