@@ -8,6 +8,9 @@ from pinecone import ServerlessSpec
 from ingestion.helper import embedding_model
 from database.connection import connect_db, close_db
 from database.mongoDB import DocumentMetaData
+from generation.graph import graph
+from database.redis import get_memory, update_message, update_booking, save_memory
+from langchain_core.messages import HumanMessage, messages_from_dict
 import os 
 import shutil
 
@@ -75,21 +78,49 @@ async def ingest_document(file : UploadFile = File(...)):
     }
 
 
-@app.get("/delete_all")
-async def delete_all():
-    # delete everything from the mongodb collection
-    await DocumentMetaData.delete_all()
-    if vector_store.has_index("rag-index"):
-        vector_store.delete_index("rag-index")
-        vector_store.create_index(
-            name=os.getenv("pinecone_index"),
-            dimension = 3072,
-            metric= "cosine",
-            spec=ServerlessSpec(
-            cloud="aws",
-            region="us-east-1"
-            )
-        )
+@app.post("/chat")
+async def chat(message: str):
+    memory = await get_memory("convo_1")
+    if memory is None:  
+        memory = {
+            "booking": {
+                "name": None,
+                "email": None,
+                "date": None,
+                "time": None
+            },
+            "booking_status": False,
+            "messages": []
+        }
+        await save_memory("convo_1", memory)
+    previous_messages = messages_from_dict(
+        memory.get("messages", [])
+    )
+    current_messages = previous_messages + [
+        HumanMessage(content=message)
+    ]
+    graph_state = await graph.ainvoke({
+        "user_message": message,
+        "booking_details": memory.get("booking", {
+            "name": None,
+            "email": None,
+            "date": None,
+            "time": None
+        }),
+        "messages": current_messages,
+        "booking_status": memory.get("booking_status", False)
+    })
+    final_answer = graph_state["response"]
+    await update_booking(
+        "convo_1",
+        graph_state["booking_details"],
+        graph_state["booking_status"]
+    )
+    await update_message(
+        "convo_1",
+        graph_state["messages"]
+    )
+
     return {
-        'message' : "deleted the data"
+        "answer": final_answer
     }
