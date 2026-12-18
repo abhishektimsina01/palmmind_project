@@ -18,7 +18,8 @@ import operator
 load_dotenv()
 
 # graph(orchestration) kina ki we have to make decisions and routing.
-llm = ChatGroq(os.getenv("api_key"))
+llm = ChatGroq(model = "llama-3.3-70b-versatile",
+               api_key=os.getenv("api_key"))
 
 # state
 class InterviewParser(BaseModel):
